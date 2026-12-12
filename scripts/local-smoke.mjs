@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir=await fs.mkdtemp(path.join(os.tmpdir(),'friday-smoke-'));
+const random=()=>randomBytes(32).toString('base64url');
+const e={PATH:process.env.PATH,PORT:'0',FRIDAY_LOCAL_DB:path.join(dir,'friday.sqlite'),FRIDAY_OWNER_TOKEN:random(),FRIDAY_SESSION_SECRET:random(),FRIDAY_DATA_KEY:random()};
+let c,base;
+const go=async()=>{c=spawn(process.execPath,['scripts/local.mjs'],{env:e,stdio:['ignore','pipe','inherit']});const [chunk]=await Promise.race([once(c.stdout,'data'),once(c,'exit').then(()=>{throw Error('local worker exited');})]);base=String(chunk).trim().split(' ').at(-1);assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);};
+const stop=async()=>{if(c && c.exitCode===null && c.signalCode===null){const p=once(c,'exit');c.kill();await p;}};
+let cookie;
+const call=(p,method='GET',body,useCookie=true,origin=base)=>fetch(base+p,{method,headers:{...(useCookie&&cookie?{Cookie:cookie}:{}),...(method==='GET'?{}:{Origin:origin}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+const check=async(p,s,method,body,auth,origin)=>{const r=await call(p,method,body,auth,origin);assert.equal(r.status,s,p);return r;};
+try{
+  await go();
+  for(const p of ['/','/chat','/suggestions','/projects','/app.mjs','/style.css','/context-import.mjs'])await check(p,200);
+  await check('/server/schema.sql',404);
+  await check('/api/projects',401,'GET',undefined,false);
+  await check('/api/login',403,'POST',{token:e.FRIDAY_OWNER_TOKEN},false,'https://separate.example');
+  const login=await check('/api/login',200,'POST',{token:e.FRIDAY_OWNER_TOKEN},false);
+  const header=login.headers.get('set-cookie');
+  assert.match(header,/HttpOnly; Secure; SameSite=Strict/); cookie=header.split(';')[0];
+  const r=await check('/api/import',201,'POST',{projectId:'fixture-1',title:'Fictional project',text:'Only this harmless text is saved.'});
+  assert.match(await r.text(),/Fictional project/);
+  const d=await check('/api/import',200,'POST',{projectId:'fixture-1',title:'Fictional project',text:'Only this harmless text is saved.'});
+  assert.equal((await d.json()).duplicate,true);
+  const noAI=await check('/api/chat',503,'POST',{prompt:'What is today?',consent:true,history:[],contextIds:[]});
+  assert.equal((await noAI.json()).error,'provider_not_configured');
+  await stop(); await go();
+  assert.equal((await (await check('/api/status',200)).json()).authenticated,true);
+  assert.equal((await (await check('/api/export',200)).json()).projects[0].text,'Only this harmless text is saved.');
+  const db=await fs.readFile(e.FRIDAY_LOCAL_DB); assert.equal(db.includes('Only this harmless text is saved.'),false);
+  await check('/api/projects/fixture-1',200,'DELETE');
+  assert.equal((await (await check('/api/projects',200)).json()).projects.length,0);
+  await check('/api/logout',200,'POST');
+  await check('/api/export',401);
+  console.log('PASS: real loopback deployed entry, 7 routes/assets, no static source, owner gates, same-origin enforcement, secure session, duplicate import, missing provider fails closed, encrypted SQLite after process restart, delete and revocation.');
+}finally{await stop();await fs.rm(dir,{recursive:true,force:true});}

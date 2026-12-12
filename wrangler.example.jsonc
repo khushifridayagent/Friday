@@ -1,0 +1,11 @@
+{
+  "name": "friday-workspace",
+  "main": "server/worker.mjs",
+  "compatibility_date": "2026-12-12",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled": false},
+  "d1_databases": [
+    {"binding": "FRIDAY_DB", "database_name": "friday-private-library", "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"}
+  ]
+}

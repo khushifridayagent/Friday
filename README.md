@@ -1,2 +1,3 @@
-# Friday
-Friday / Saturday. A quiet workspace for project notes and conversations.
+# Friday / Saturday
+
+Two desks, one quiet workspace.

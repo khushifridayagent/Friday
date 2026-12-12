@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSurface} from '../server/surface.mjs';
+const worker=createSurface(async r=>{if(r.url.endsWith('fail'))throw new Error('secret');return new Response('api route',{status:401,headers:{'Set-Cookie':'Friday=mock','Cache-Control':'public'}});},{'/index.html':'FRIDAY','/app.mjs':'export {};','/style.css':'body {}','/mark.svg':'<svg/>'});
+const get=(p,options)=>worker(new Request('https://friday.example'+p,options),{});
+for(const screen of ['/','/chat','/suggestions','/projects'])test('public app opens '+screen,async()=>{const r=await get(screen);assert.equal(r.status,200);assert.equal(await r.text(),'FRIDAY');});
+test('no fallback for private files',async()=>{for(const p of ['/server/core.mjs','/docs/README.md','/.git/config','/.env','/constructor'])assert.equal((await get(p)).status,404);});
+test('no dynamic resource names',async()=>assert.equal((await get('/%61pp.mjs')).status,404));
+test('unsupported verb rejected',async()=>{const r=await get('/chat',{method:'POST'});assert.equal(r.status,405);assert.equal(r.headers.get('allow'),'GET, HEAD');});
+test('HEAD omits body, preserves MIME',async()=>{const r=await get('/app.mjs',{method:'HEAD'});assert.match(r.headers.get('content-type'),/javascript/);assert.equal(await r.text(),'');});
+test('security headers applied to assets',async()=>{const r=await get('/style.css');assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('referrer-policy'),'no-referrer');});
+test('separation preserves API authentication cookie and overrides caching',async()=>{const r=await get('/api/projects');assert.equal(r.status,401);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('set-cookie'),'Friday=mock');});
+test('server exception returns generic status',async()=>{const r=await get('/api/fail');assert.equal(r.status,503);assert.equal(await r.text(),'{"error":"unavailable"}');});
+test('svg renders with correct type',async()=>assert.match((await get('/mark.svg')).headers.get('content-type'),/image\/svg/));
