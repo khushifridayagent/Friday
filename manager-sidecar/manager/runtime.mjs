@@ -17,7 +17,7 @@ const issueSteps={
  uncertain:'Check GitHub visibility or the pinned workflow and branch. Missing or restricted evidence is not a recovery.',
 };
 function safeReason(e){return e instanceof Fault?e.code:typeof e?.code==='string'&&/^[a-z_]{2,50}$/.test(e.code)?e.code:'unavailable';}
-export function createRuntime({fetchImpl=fetch,now=Date.now,stateFactory=createManagerState}={}){
+export function createRuntime({fetchImpl=fetch,now=Date.now,stateFactory=createManagerState,authenticate=session}={}){
  const state=env=>stateFactory(env.MANAGER_DB,{now});
  const boundedFetch=env=>async(url,init)=>{
    const at=now(), window=Math.floor(at/HOUR);
@@ -97,10 +97,10 @@ export function createRuntime({fetchImpl=fetch,now=Date.now,stateFactory=createM
      if(!allowed.length)err(404,'not_found');if(!allowed.includes(m))err(405,'method_not_allowed');
      guard(req,u);
      const configured=ownerConfigured(env);
-     if(p==='/api/status')return json({authenticated:!!(configured&&await session(req,env,at)),authConfigured:configured});
+     if(p==='/api/status')return json({authenticated:!!(configured&&await authenticate(req,env,at)),authConfigured:configured});
      if(!configured)err(503,'workspace_not_configured');
      if(p==='/api/login')return await login(req,env,at);
-     const s=await session(req,env,at);
+     const s=await authenticate(req,env,at);
      if(!s)err(401,'unauthorized');
      const db=env.MANAGER_DB, st=state(env);
      if(p==='/api/logout')return await logout(db,s);

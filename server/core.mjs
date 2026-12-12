@@ -37,12 +37,19 @@ const modelOk = s=>typeof s==='string' && /^claude-[a-z0-9][a-z0-9.-]{0,78}$/.te
 // Fail closed on browser session, admin, OAuth, compliance or other-provider credentials.
 // The dedicated Console Messages key form supported in this release is documented in the API guide.
 const providerKeyOk = s=>typeof s==='string' && /^sk-ant-api03-[A-Za-z0-9_-]{16,480}$/.test(s);
+import {baseModel as EDGE_MODEL} from '../connected/evolution.mjs';
 function cfg(env) {
   const ownerConfigured=secretOk(env.FRIDAY_OWNER_TOKEN) && secretOk(env.FRIDAY_SESSION_SECRET) && env.FRIDAY_SESSION_SECRET!==env.FRIDAY_OWNER_TOKEN;
   const storageConfigured=!!env.FRIDAY_DB?.prepare && dataKeyOk(env.FRIDAY_DATA_KEY) && ![env.FRIDAY_OWNER_TOKEN,env.FRIDAY_SESSION_SECRET].includes(env.FRIDAY_DATA_KEY);
   const providerConfigured=providerKeyOk(env.ANTHROPIC_API_KEY) && modelOk(env.ANTHROPIC_MODEL) &&
     ![env.FRIDAY_DATA_KEY,env.FRIDAY_OWNER_TOKEN,env.FRIDAY_SESSION_SECRET].includes(env.ANTHROPIC_API_KEY);
-  return {ownerConfigured,storageConfigured,providerConfigured,authConfigured:ownerConfigured && storageConfigured};
+  const flags={ownerConfigured,storageConfigured,providerConfigured,authConfigured:ownerConfigured && storageConfigured};
+  if(env.CONNECTED){
+    const edge=!env.ANTHROPIC_API_KEY&&!env.ANTHROPIC_MODEL&&typeof env.AI?.run==='function';
+    flags.modelRoute=providerConfigured?'Anthropic / '+env.ANTHROPIC_MODEL:edge?'Cloudflare / '+(env.edgeModel||EDGE_MODEL):null;
+    flags.providerConfigured=!!flags.modelRoute;
+  }
+  return flags;
 }
 async function bounded(stream, max, error) {
   if(!stream) return '';
@@ -91,7 +98,7 @@ function cookie(req) {
   const token=matches[0].slice(COOKIE.length+1);return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 const cookieLine=(value,seconds)=>COOKIE+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+seconds;
-async function session(req,env,at) {
+export async function session(req,env,at) {
   const raw=cookie(req);if(!raw) return null;
   const digest=await hashTag(env,'session',raw);
   return await sql(env.FRIDAY_DB,'SELECT digest FROM friday_sessions WHERE digest=? AND expires>?',digest,at).first() ? digest:null;
@@ -107,7 +114,11 @@ async function prune(db,at) {
 function checkOrigin(req,url) {
   if(req.headers.get('origin')!==url.origin || req.headers.get('sec-fetch-site')==='cross-site') bad(403,'origin_rejected');
 }
-function validCall(m,mode) {
+function validCall(m,mode,route) {
+  if(route!==undefined&&obj(m)){
+    if(!route||m.modelRoute!==route)bad(409,'provider_changed');
+    delete m.modelRoute;
+  }
   exact(m,['prompt','contextIds','contextRevisions','consent','history']);
   if(m.consent!==true) bad(403,'consent_required');
   if(!validText(m.prompt,4000)) bad(400,'invalid_prompt');
@@ -129,6 +140,24 @@ function providerPayload(env,mode,m,selected,h) {
   return {model:env.ANTHROPIC_MODEL,max_tokens:mode==='suggestions'?512:768,
       system:guide+(mode==='suggestions'?' Offer up to three specific draft suggestions with a reason and evidence or uncertainty. Do not act.':' Answer the owner directly. Cite supplied project IDs when relevant.'),
       messages:[...h.map(({role,content})=>({role,content})),{role:'user',content}]};
+}
+async function askEdge(env,payload){
+  let timeout;
+  try{
+    const messages=[{role:'system',content:payload.system.replace('Claude in Friday','Friday using Llama')},...payload.messages];
+    if(enc.encode(JSON.stringify(messages)).length>16000)bad(413,'context_too_large');
+    const out=await Promise.race([
+      env.AI.run(env.edgeModel||EDGE_MODEL,{messages,max_tokens:payload.max_tokens}),
+      new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Problem(504,'provider_timeout')),25000)})
+    ]);
+    if(!validText(out?.response,16000)||out.tool_calls?.length||out.usage?.completion_tokens>=payload.max_tokens)bad(502,'invalid_provider_response');
+    return {text:out.response.trim(),model:env.edgeModel||EDGE_MODEL};
+  }catch(e){
+    if(env.rollback&&e.status!==413)await env.rollback();
+    if(e instanceof Problem)throw e;
+    bad(502,'provider_unavailable')
+  }
+  finally{clearTimeout(timeout)}
 }
 async function ask(env,fetchImpl,payload) {
   let resp;
@@ -217,7 +246,7 @@ export function createApi({fetchImpl=globalThis.fetch,now=Date.now}={}) {
         }
         return response({projects:await Promise.all(docs.map(async(d,i)=>summary(d,await revision(rows[i]))))});
       }
-      const mode=path.slice(5), m=await input(req), {ids,h,revisions}=validCall(m,mode);
+      const mode=path.slice(5), m=await input(req), {ids,h,revisions}=validCall(m,mode,flags.modelRoute);
       if(!flags.providerConfigured) bad(503,'provider_not_configured');
       const docs=[];for(const id of ids){const row=await sql(db,'SELECT id,sealed FROM friday_projects WHERE id=?',id).first();
         if(!row) bad(409,'context_missing');if(await revision(row)!==revisions[id]) bad(409,'context_changed');docs.push(await unpack(k,row));}
@@ -228,7 +257,8 @@ export function createApi({fetchImpl=globalThis.fetch,now=Date.now}={}) {
       if(Number(quota)===0) bad(429,'daily_budget_exhausted');
       const day=Math.floor(at/DAY);
       if(!(await reserve(db,'model:'+day,(day+1)*DAY,+quota))) bad(429,'daily_budget_exhausted');
-      return response({...await ask(env,fetchImpl,payload),contextIds:ids});
+      const reply=flags.modelRoute?.startsWith('Cloudflare / ')?await askEdge(env,payload):await ask(env,fetchImpl,payload);
+      return response({...reply,contextIds:ids});
     } catch(e){return e instanceof Problem?response({error:e.code},e.status):response({error:'storage_unavailable'},503);}
   };
 }
