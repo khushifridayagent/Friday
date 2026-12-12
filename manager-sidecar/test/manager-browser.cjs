@@ -26,8 +26,9 @@ async function fixture(opts={}){
  if(!f.auth)return respond({error:'unauthorized'},401);
  if(path==='/api/manager/health')return respond(f.health);
  if(path==='/api/manager/projects'){if(method==='POST'){if(f.projects.some(p=>p.id===body.id))return respond({error:'duplicate'},409);f.projects.push({...body,enabled:true,latest:null,openIssue:null});return respond({added:body.id},201)}return respond({projects:f.projects})}
- const [,id,part]=path.match(/^\/api\/manager\/projects\/([a-z0-9_-]+)\/(control|check|history)$/)||[];const item=f.projects.find(p=>p.id===id);
+ const [,id,part]=path.match(/^\/api\/manager\/projects\/([a-z0-9_-]+)\/(control|check|history|goal)$/)||[];const item=f.projects.find(p=>p.id===id);
  if(!item)return respond({error:'not_found'},404);
+ if(part==='goal'){item.goal=body.path?{...body,state:'pending'}:null;item.revision++;return respond({ok:true})}
  if(part==='history')return respond({observations:f.history});
  if(part==='control'){item.enabled=body.enabled;return respond({ok:true})}
  if(part==='check')return respond({outcome:'observed'});
@@ -90,3 +91,17 @@ check('VIEW',10,'public-only scope and action boundary are visible',async({p})=>
 check('OBS',14,'incomplete job sample distinguishes observed and reported totals',async({p})=>{const t=await e(p,'projects').innerText();assert.match(t,/2 failed among 5 inspected; 25 jobs reported in total/);assert.doesNotMatch(t,/of 25 checked/i)},data(a=>{a.latest=run('fail',43);a.openIssue={openedAt:stamp,runId:43,url:a.latest.url,diagnostic:{failedJobs:2,sampledJobs:5,totalJobs:25}}}));
 check('OBS',15,'unknown job total never produces a quantitative evidence claim',async({p})=>assert.doesNotMatch(await e(p,'projects').innerText(),/jobs reported in total|Job evidence/i),data(a=>{a.latest=run('fail',43);a.openIssue={openedAt:stamp,runId:43,url:a.latest.url,diagnostic:{failedJobs:1,sampledJobs:5,totalJobs:null}}}));
 check('CTRL',13,'branch reference outside approved shape is rejected locally',async({p,f})=>{await setForm(p,{branch:'main..other'});await button(p,'Add to watchlist').click();await until(p,/workflow filename/);assert.equal(seen(f,'/api/manager/projects','POST').length,0)});
+check('goal',1,'pin and remove from narrow screen',async({p,f})=>{
+ await p.setViewportSize({width:375,height:810});
+ await p.getByText('Add a file check').click();
+ await p.getByLabel('Repository file path').fill('out/result.txt');
+ await p.getByLabel('Expected SHA-256').fill('A'.repeat(64));
+ await button(p,'Save file check').click();
+ await p.getByText('out/result.txt · pending').waitFor();
+ assert.equal(f.projects[0].goal.digest,'a'.repeat(64));
+ await p.getByText('Edit file check').click();
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await button(p,'Remove file check').click();
+ await p.getByText('Add a file check').waitFor();
+ assert.equal(f.projects[0].goal,null);
+},{projects:[{...specimen(),revision:1}]});

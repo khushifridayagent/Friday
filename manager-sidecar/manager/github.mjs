@@ -64,7 +64,7 @@ export async function observeGitHub(raw,{fetchImpl=fetch,now=Date.now,timeoutMs=
  finally{clearTimeout(t);}
 }
 const gitHeaders={'accept':'application/vnd.github+json','x-github-api-version':'2022-11-28','user-agent':'Friday-Project-Manager/0.1'};
-async function evidenceGet(url,{fetchImpl=fetch,timeoutMs=10_000}={}){
+export async function evidenceGet(url,{fetchImpl=fetch,timeoutMs=10_000}={}){
  const controller=new AbortController(); const t=setTimeout(()=>controller.abort(),timeoutMs);
  try{const r=await fetchImpl(url,{method:'GET',headers:gitHeaders,redirect:'error',signal:controller.signal});
  if(!r.ok||!/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i.test(r.headers.get('content-type')||'')){await r.body?.cancel().catch(()=>{});return null;}

@@ -41,7 +41,7 @@ function checkedEvidence(o,r,at){
 const rejected=(c)=>({recorded:false,duplicate:false,stale:true,project:typeof c?.id==='string'?c.id:null,status:'unknown',issueTransition:'none'});
 function suggestion(ev,open){if(open)return 'Inspect the failed run and verify a newer successful run of this pinned workflow before resolving.';
  return ({pass:'No incident to open from this workflow run. Continue scheduled observation.',running:'Wait for the workflow to finish; a running check is not a passing result.',no_runs:'No runs found on this pinned scope. Confirm the intended branch and workflow.',unknown:'Evidence is incomplete. Keep the previous conclusion open and recheck later.'})[ev.status]||'Inspect the recorded evidence.';}
-const fingerprint=e=>JSON.stringify([e.status,e.reason,e.runId,e.workflowId,e.runAttempt,e.headSha]);
+const fingerprint=e=>JSON.stringify([e.status,e.reason,e.runId,e.workflowId,e.runAttempt,e.headSha,e.proof]);
 export function createManagerState(db,{now=Date.now,random=()=>crypto.randomUUID()}={}){
  if(!db?.prepare)err(503,'manager_storage_unavailable');
  const st=(q,...args)=>args.length?db.prepare(q).bind(...args):db.prepare(q);
@@ -50,7 +50,22 @@ export function createManagerState(db,{now=Date.now,random=()=>crypto.randomUUID
  const fence='id=? AND repo=? AND branch=? AND workflow=? AND enabled=1 AND rev=? AND lease=? AND lease_at<=? AND lease_until>?';
  function scope(c,at){return plain(c)&&idOK(c.id)&&typeof c.lease==='string'&&typeof c.repo==='string'&&typeof c.branch==='string'&&typeof c.workflow==='string'&&Number.isSafeInteger(c.revision)?[c.id,c.repo,c.branch,c.workflow,c.revision,c.lease,at,at]:null;}
  return {
-   async list(){const rows=(await st('SELECT * FROM manager_projects ORDER BY id LIMIT 17').all()).results;if(!Array.isArray(rows)||rows.length>L.projects)err(503,'invalid_manager_registry');return {projects:rows.map(project)};},
+   async list(withGoals=false){
+     const sql=withGoals
+       ? 'SELECT p.*,g.version,g.path,g.digest FROM manager_projects p LEFT JOIN manager_goals g ON g.target=p.id ORDER BY p.id LIMIT 17'
+       : 'SELECT * FROM manager_projects ORDER BY id LIMIT 17';
+     const rows=(await st(sql).all()).results;
+     if(!Array.isArray(rows)||rows.length>L.projects)err(503,'invalid_manager_registry');
+     return {projects:rows.map(r=>{
+       const p=project(r);
+       if(!r.path)return p;
+       const {version,path,digest}=r,proof=p.latest?.proof;
+       const current=!p.openIssue&&p.latest?.status==='pass'&&proof?.revision===p.revision&&
+         proof.version===version&&proof.path===path&&proof.digest===digest;
+       p.goal={version,path,digest,state:!p.enabled?'paused':current?proof.state:'pending'};
+       return p;
+     })};
+   },
    async save(raw){if(!plain(raw))err(400,'invalid_target');const t=normalizeTarget({...raw,branch:raw.branch===undefined?'main':raw.branch});if(!t)err(400,'invalid_target');
      const at=stamp(now());const r=await st('INSERT INTO manager_projects(id,repo,branch,workflow,enabled,next_due) SELECT ?,?,?,?,1,? WHERE (SELECT COUNT(*) FROM manager_projects)<? ON CONFLICT DO NOTHING RETURNING *',t.id,t.repo,t.branch,t.workflow,at,L.projects).first();
      if(r)return project(r);const old=await row(t.id);if(old&&old.repo===t.repo&&old.branch===t.branch&&old.workflow===t.workflow)return project(old);
@@ -66,7 +81,7 @@ export function createManagerState(db,{now=Date.now,random=()=>crypto.randomUUID
      const rows=(await st("UPDATE manager_projects SET lease=?||':'||id||':'||(lease_seq+1),lease_seq=lease_seq+1,lease_at=?,lease_until=?,last_attempt=?,next_due=? WHERE id IN (SELECT id FROM manager_projects WHERE enabled=1 AND (lease IS NULL OR lease_until<=?) AND (last_attempt IS NULL OR last_attempt<=?) AND "+due+' ORDER BY next_due,COALESCE(last_attempt,-1),id LIMIT ?) RETURNING id,repo,branch,workflow,rev,lease,lease_until',seed,at,at+L.leaseMs,at,at+L.leaseMs,at,at-L.manualCooldownMs,...args,limit).all()).results;
      if(!Array.isArray(rows))err(503,'invalid_manager_registry');return rows.map(r=>({id:r.id,repo:r.repo,branch:r.branch,workflow:r.workflow,revision:r.rev,lease:r.lease,leaseUntil:iso(r.lease_until)}));},
    async isCurrentClaim(claim,time=now()){const at=stamp(time),args=scope(claim,at);return args?!!await st('SELECT id FROM manager_projects WHERE '+fence,...args).first():false;},
-   async record(claim,observation,time=now()){const at=stamp(time),args=scope(claim,at);if(!args)return rejected(claim);const r=await st('SELECT * FROM manager_projects WHERE '+fence,...args).first();if(!r)return rejected(claim);
+   async record(claim,observation,time=now(),proof=null){const at=stamp(time),args=scope(claim,at);if(!args)return rejected(claim);const r=await st('SELECT * FROM manager_projects WHERE '+fence,...args).first();if(!r)return rejected(claim);
      const ev=checkedEvidence(observation,r,at),high=getJ(r.high_json),hist=getJ(r.history_json);
      if(!Array.isArray(hist)||hist.length>L.history)err(503,'invalid_manager_history');
      let issue=getJ(r.issue_json),issueTransition='none';
@@ -74,7 +89,7 @@ export function createManagerState(db,{now=Date.now,random=()=>crypto.randomUUID
        if(!issue){issue={runId:ev.runId,workflowId:ev.workflowId,headSha:ev.headSha,observedAt:ev.observedAt,url:ev.url,reason:ev.reason,openedAt:iso(at),latestFailureRunId:ev.runId,latestFailureAt:ev.observedAt,latestFailureAttempt:ev.runAttempt};issueTransition='opened';}
        else if(ev.workflowId===issue.workflowId&&BigInt(ev.runId)>=BigInt(issue.latestFailureRunId))issue={...issue,latestFailureRunId:ev.runId,latestFailureAt:ev.observedAt,latestFailureAttempt:ev.runAttempt};
      }else if(ev.status==='pass'&&issue&&ev.workflowId===issue.workflowId&&BigInt(ev.runId)>BigInt(issue.latestFailureRunId)&&Date.parse(ev.observedAt)>Date.parse(issue.latestFailureAt)){issue=null;issueTransition='closed';}
-     const receipt={...ev,checkedAt:iso(at),issueTransition,nextAction:suggestion(ev,issue)},key=fingerprint(ev);
+     const receipt={...ev,...(ev.status==="pass"&&proof?{proof}:{}),checkedAt:iso(at),issueTransition,nextAction:suggestion(ev,issue)},key=fingerprint(ev);
      const duplicate=hist.some(x=>fingerprint(x)===key);if(!duplicate)hist.unshift(receipt);if(hist.length>L.history)hist.length=L.history;
      const failures=ev.status==='unknown'?Math.min(6,r.failures+1):0,next=at+Math.min(L.backoffMaxMs,L.intervalMs*2**failures);
      const highNext=ev.runId==null?high:ev;

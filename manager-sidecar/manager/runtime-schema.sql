@@ -22,3 +22,18 @@ CREATE TABLE IF NOT EXISTS manager_followups (
  checked_ms INTEGER NOT NULL,
  PRIMARY KEY (target_id,run_id,attempt)
 );
+
+CREATE TABLE IF NOT EXISTS manager_goals (
+ target TEXT PRIMARY KEY REFERENCES manager_projects(id),
+ version INTEGER NOT NULL,
+ path TEXT, digest TEXT, changed_ms INTEGER NOT NULL
+);
+-- Invalidate outstanding leases atomically, including on cancellation.
+CREATE TRIGGER IF NOT EXISTS goal_create AFTER INSERT ON manager_goals BEGIN
+ UPDATE manager_projects SET rev=rev+1,lease=NULL,lease_at=NULL,lease_until=NULL
+ WHERE id=NEW.target;
+END;
+CREATE TRIGGER IF NOT EXISTS goal_edit AFTER UPDATE ON manager_goals BEGIN
+ UPDATE manager_projects SET rev=rev+1,lease=NULL,lease_at=NULL,lease_until=NULL
+ WHERE id=NEW.target;
+END;

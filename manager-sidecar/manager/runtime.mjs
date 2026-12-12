@@ -1,3 +1,4 @@
+import {setGoal,verifyFile} from './goals.mjs';
 import {createManagerState} from './state.mjs';
 import {normalizeTarget,observeGitHub,corroborateSuccess,diagnoseFailure,holdUncorroborated} from './github.mjs';
 import {Fault,err,q,body,json,guard,login,logout,ownerConfigured,reserve,session} from './auth.mjs';
@@ -41,14 +42,19 @@ export function createRuntime({fetchImpl=fetch,now=Date.now,stateFactory=createM
      const known=await q(db,'SELECT payload FROM manager_followups WHERE target_id=? AND run_id=? AND attempt=?',claim.id,obs.runId,obs.runAttempt).first();
      if(!known&&await st.isCurrentClaim(claim,now()))diagnostic=await diagnoseFailure(claim,obs,wrapped);
    }
-   const result=await st.record(claim,obs,now());
+   let proof=null;
+   if(obs.status==='pass'){
+     const goal=await q(db,'SELECT * FROM manager_goals WHERE target=?',claim.id).first();
+     if(goal?.path&&await st.isCurrentClaim(claim,now()))proof=await verifyFile(claim,obs,goal,wrapped);
+   }
+   const result=await st.record(claim,obs,now(),proof);
    if(result.recorded&&result.status==='fail'&&diagnostic&&['sampled_job_metadata','job_metadata'].includes(diagnostic.code))await q(db,
      "INSERT OR IGNORE INTO manager_followups (target_id,run_id,attempt,payload,checked_ms) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM manager_projects WHERE id=? AND enabled=1 AND rev=? AND json_extract(latest_json,'$.runId')=? AND json_extract(latest_json,'$.runAttempt')=?)",
      claim.id,obs.runId,obs.runAttempt,JSON.stringify(diagnostic),now(),claim.id,claim.revision,obs.runId,obs.runAttempt).run();
    return {outcome:result.stale?'paused_or_lease_expired':result.duplicate?'unchanged':result.recorded?result.status:'held',record:result};
  }
  async function list(env,st){
-   const out=await st.list();
+   const out=await st.list(true);
    return {projects:await Promise.all(out.projects.map(async p=>{
      const issue=p.openIssue;
      if(!issue)return p;
@@ -85,7 +91,7 @@ export function createRuntime({fetchImpl=fetch,now=Date.now,stateFactory=createM
  async function handler(req,env={}){
    try{
      const u=new URL(req.url), p=u.pathname,m=req.method,at=now();
-     const item=p.match(/^\/api\/manager\/projects\/([a-z0-9][a-z0-9-]{0,47})\/(control|check|history)$/);
+     const item=p.match(/^\/api\/manager\/projects\/([a-z0-9][a-z0-9-]{0,47})\/(control|check|history|goal)$/);
      const methods={'/api/status':['GET'],'/api/login':['POST'],'/api/logout':['POST'],'/api/manager/projects':['GET','POST'],'/api/manager/health':['GET']};
      const allowed=Object.hasOwn(methods,p)?methods[p]:item?[item[2]==='history'?'GET':'POST']:[];
      if(!allowed.length)err(404,'not_found');if(!allowed.includes(m))err(405,'method_not_allowed');
@@ -113,6 +119,10 @@ export function createRuntime({fetchImpl=fetch,now=Date.now,stateFactory=createM
        return json({project:saved},201);
      }
      const id=item[1],act=item[2];
+     if(act==='goal'){
+       const input=await body(req,['version','path','digest']);
+       return json(await setGoal(db,id,input,at));
+     }
      if(act==='history')return json(await st.history(id));
      if(act==='control'){
        const b=await body(req,['enabled']);if(typeof b.enabled!=='boolean')err(400,'invalid_enabled');

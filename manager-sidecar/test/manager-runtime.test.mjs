@@ -13,6 +13,7 @@ function kit(){
  const f={raw,db,env,time:start,cookie:'',calls:[],runId:140,conclusion:'failure',created:start-60000,webStatus:200,match:true};
  const provider=async(u,i)=>{
   const path=new URL(u).pathname;f.calls.push({u,i});
+  if(path.includes("/contents/"))return f.file();
   if(f.webStatus!==200)return new Response(null,{status:f.webStatus});
   const row={id:f.runId,workflow_id:40,run_attempt:1,head_sha:'a'.repeat(40),head_branch:'main',created_at:new Date(f.created).toISOString().replace('.000Z','Z'),status:'completed',conclusion:f.conclusion,head_repository:{full_name:p.repo}};
   if(path.endsWith('/jobs'))return Response.json({total_count:1,jobs:[{run_id:f.runId,head_sha:'a'.repeat(40),status:'completed',conclusion:'failure'}]});
@@ -76,4 +77,64 @@ test('rerun does not attach an earlier attempt’s job counts to the latest fail
  attempt=2;jobsOK=false;f.time+=15*M;await f.tick();
  let issue=(await f.list())[0].openIssue;assert.equal(issue.latestFailureAttempt,2);assert.equal(issue.diagnostic,null);
  jobsOK=true;f.time+=15*M;await f.tick();issue=(await f.list())[0].openIssue;assert.equal(issue.latestFailureAttempt,2);assert.equal(issue.diagnostic.failedJobs,1);
+});
+const goalUrl='/api/manager/projects/test/goal';
+const goal={version:1,path:'out/summary.txt',digest:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'};
+const sample={type:'file',path:goal.path,size:3,encoding:'base64',content:'YWJj'};
+async function setupGoal(){
+ const f=kit();await f.auth();await f.add();f.conclusion='success';
+ f.file=()=>Response.json(sample);
+ f.change=(edit={})=>f.req(goalUrl,'POST',{...goal,...edit});
+ assert.equal((await f.change()).status,200);
+ return f;
+}
+for(const [name,edit,state] of [
+ ['correct bytes',{},'matched'],['wrong bytes',{content:'QUJD'},'mismatch'],
+ ['wrong path',{path:'wrong'},'unavailable'],['directory',{type:'dir'},'unavailable'],
+ ['unknown encoding',{encoding:'none'},'unavailable'],['malformed base64',{content:'%%%'} ,'unavailable'],
+ ['oversize',{size:393217},'unavailable'],['truncation',{size:4},'unavailable'],
+ ['submodule',{submodule_git_url:'url'},'unavailable'],['missing',null,'unavailable']
+])test('goal | '+name,async()=>{
+ const f=await setupGoal();
+ f.file=()=>edit?Response.json({...sample,...edit}):new Response(null,{status:404});
+ await f.tick();f.rt=f.runtime();
+ const [item]=await f.list();
+ assert.equal(item.goal.state,state);
+ assert.equal(item.latest.status,'pass');
+ assert.equal(f.calls[2].u,'https://api.github.com/repos/fixture-org/work/contents/out/summary.txt?ref='+'a'.repeat(40));
+ assert.equal(f.calls[2].i.redirect,'error');
+ assert.ok(!JSON.stringify(item).includes('YWJj'));
+});
+test('goal | reject invalid and unauthorized edits',async()=>{
+ const f=await setupGoal();
+ for(const path of ['../x','a//b','https://example.org','x?ref=main','a%2fb','/x','x#y','./x',null])
+   assert.equal((await f.change({version:2,path})).status,400);
+ assert.equal((await f.change({version:2,digest:'bad'})).status,400);
+ f.cookie='';assert.equal((await f.change({version:2})).status,401);
+});
+test('goal | concurrent updates accept one revision and fence old receipt',async()=>{
+ const f=await setupGoal();await f.tick();
+ const results=await Promise.all([f.change({version:2}),f.change({version:2})]);
+ assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);
+ assert.equal((await f.list())[0].goal.state,'pending');
+});
+test('goal | cancellation during file read revokes lease',async()=>{
+ const f=await setupGoal();
+ f.file=async()=>{await f.change({version:2,path:null,digest:null});return Response.json(sample)};
+ await f.tick();const [item]=await f.list();assert.equal(item.latest,null);assert.equal(item.goal,undefined);
+});
+test('goal | paused mid-read',async()=>{
+ const f=await setupGoal();
+ f.file=async()=>{await f.req('/api/manager/projects/test/control','POST',{enabled:false});return Response.json(sample)};
+ await f.tick();const [item]=await f.list();assert.equal(item.latest,null);assert.equal(item.goal.state,'paused');
+});
+test('goal | no read on uncorroborated run',async()=>{
+ const f=await setupGoal();f.match=false;await f.tick();
+ assert.equal(f.calls.length,2);assert.equal((await f.list())[0].goal.state,'pending');
+});
+test('goal | retry same run after quota and preserve both receipts',async()=>{
+ const f=await setupGoal();f.file=()=>new Response(null,{status:429});await f.tick();
+ f.time+=15*M;f.file=()=>Response.json(sample);await f.tick();
+ const history=await (await f.req('/api/manager/projects/test/history')).json();
+ assert.deepEqual(history.observations.map(x=>x.proof.state),['matched','unavailable']);
 });
