@@ -60,3 +60,10 @@ Never infer deployed source from a staging URL, README, or a simulated soak.
 ## Evidence and limitations
 
 This note records source inspection, not a deployment or runtime test. No Worker, D1 database, secret, schedule, repository setting, or external notification was changed. The historical Manager's documented simulated 180-day soak is not proof of 180 days of real uptime.
+
+
+## 22 Dec 2026 source-only Manager CI
+- Added a private, branch-scoped CI workflow only; no Workroom files, Worker, D1 database, secrets, Cron Trigger, or deployment were changed.
+- Exact branch head: 53204c129cd8167b7ae0b0a49feda9313e9e3522.
+- [Run 51068615507](https://github.com/khushifridayagent/Friday/actions/runs/51068615507) completed successfully: 89/89 Manager tests passed and the asset build completed.
+- This proves the checked-out Manager sidecar source and its simulated SQLite/runtime tests build on Node 22.13. It does not prove a deployed Worker, dedicated D1 binding, configured native Cron Trigger, or two real unattended scheduled receipts. Those remain release blockers.
