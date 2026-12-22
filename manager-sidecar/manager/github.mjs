@@ -23,7 +23,9 @@ async function jsonBounded(response) {
  const buf=new Uint8Array(n);let p=0;for(const part of parts){buf.set(part,p);p+=part.length;}
  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buf));
 }
-export async function observeGitHub(raw,{fetchImpl=fetch,now=Date.now,timeoutMs=10_000}={}){
+export async function observeGitHub(raw,{fetchImpl=fetch,now=Date.now,timeoutMs=10_000,token}={}){
+ const headers=requestHeaders(token);
+ if(!headers)return held('github_auth_invalid');
  const checked=normalizeTarget({id:raw?.id,repo:raw?.repo,branch:raw?.branch,workflow:raw?.workflow});
  if(!checked)return held('scope_invalid');
  const {repo,branch,workflow}=checked;
@@ -33,7 +35,7 @@ export async function observeGitHub(raw,{fetchImpl=fetch,now=Date.now,timeoutMs=
  const controller=new AbortController();
  const t=setTimeout(()=>controller.abort(),timeoutMs);
  try{
-   const r=await fetchImpl(url.href,{method:'GET',redirect:'error',signal:controller.signal,headers:{'accept':'application/vnd.github+json','x-github-api-version':'2022-11-28','user-agent':'Friday-Project-Manager/0.1'}});
+   const r=await fetchImpl(url.href,{method:'GET',redirect:'error',signal:controller.signal,headers});
    if(!r.ok){await r.body?.cancel().catch(()=>{});if(r.status===429||r.status===403)return held('github_quota_or_access');if(r.status===404)return held('repo_or_workflow_not_visible');return held('github_unavailable');}
    if(!/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i.test(r.headers.get('content-type')||''))return held('unexpected_provider_type');
    let data;
@@ -64,9 +66,16 @@ export async function observeGitHub(raw,{fetchImpl=fetch,now=Date.now,timeoutMs=
  finally{clearTimeout(t);}
 }
 const gitHeaders={'accept':'application/vnd.github+json','x-github-api-version':'2022-11-28','user-agent':'Friday-Project-Manager/0.1'};
-async function evidenceGet(url,{fetchImpl=fetch,timeoutMs=10_000}={}){
+const tokenPattern=/^[A-Za-z0-9_]{20,512}$/;
+function requestHeaders(token){
+ if(token===undefined||token===null||token==='')return gitHeaders;
+ if(typeof token!=='string'||!tokenPattern.test(token))return null;
+ return {...gitHeaders,authorization:'Bearer '+token};
+}
+async function evidenceGet(url,{fetchImpl=fetch,timeoutMs=10_000,token}={}){
+ const headers=requestHeaders(token);if(!headers)return null;
  const controller=new AbortController(); const t=setTimeout(()=>controller.abort(),timeoutMs);
- try{const r=await fetchImpl(url,{method:'GET',headers:gitHeaders,redirect:'error',signal:controller.signal});
+ try{const r=await fetchImpl(url,{method:'GET',headers,redirect:'error',signal:controller.signal});
  if(!r.ok||!/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i.test(r.headers.get('content-type')||'')){await r.body?.cancel().catch(()=>{});return null;}
  return await jsonBounded(r);}catch{return null;}finally{clearTimeout(t);}
 }
