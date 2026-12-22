@@ -13,3 +13,11 @@ It does not modify repositories, dispatch actions, merge, deploy, read logs, sen
 5. Add a unique label, public GitHub repo, intended branch and exact workflow filename or numeric ID. Enable a native `*/15 * * * *` Cron Trigger. Read `/api/manager/health` after sign-in or check the desk: only a real recorded scheduled callback is native execution evidence. “Check now” is manual and cannot count as a scheduled receipt.
 
 Sources: [GitHub Actions workflow-runs API](https://docs.github.com/en/rest/actions/workflow-runs), [workflow jobs API](https://docs.github.com/en/rest/actions/workflow-jobs), [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+
+
+## Hosted source verification
+
+- Exact pre-documentation test head: `53204c129cd8167b7ae0b0a49feda9313e9e3522`.
+- [GitHub Actions run 51068615507](https://github.com/khushifridayagent/Friday/actions/runs/51068615507) passed 89/89 Manager tests and the asset build on Node 22.13.
+- This verifies source and simulated SQLite/runtime behavior only. No Worker, dedicated D1 database, secret, native Cron Trigger, or production deployment has been configured or verified.
+- The deployment acceptance gate still requires two distinct native scheduled receipts and owner-only access verification before claiming unattended operation.
