@@ -17,3 +17,11 @@
 - Timeline retains 96 distinct observed states per target. Native tick receipts retain 14 days; bounded diagnostic metadata retains 60 days. The opening incident retains its opening run link; diagnostic counts, when present, are for the latest failed run and attempt in that incident, not necessarily the opening run. Earlier attempt diagnostics are not substituted.
 - State and failure closure are deterministic. Work continues when permitted; a revoked scope fences stale results. Manual triggers cause no messaging or writes to GitHub.
 - Continuous capability upgrades still need a separate discovery, test, shadow/canary, independently verified rollout and rollback pipeline. The earlier offline lab is not wired to production changes in this increment.
+
+
+## Exact-head hosted source verification — 23 Dec 2026
+- Branch head: `7b145b906c1bd53c2e7988b6dadd3f2b6f807a4c`.
+- [GitHub Actions run 51073456303](https://github.com/khushifridayagent/Friday/actions/runs/51073456303), job `157699795596`, completed successfully.
+- The exact job log confirms 93 tests, all passed, and the Manager asset build succeeded.
+- This remains source/CI evidence only. No Cloudflare Worker deployment, D1 migration, scheduled callback receipt, or unattended recovery was verified.
+- Owner configuration blocker remains `FRIDAY_OWNER_TOKEN` in the private Cloudflare Worker environment. Do not request or expose it in chat; do not activate hosted operations until the owner configures it and the D1 binding/migrations are verified.
