@@ -24,4 +24,4 @@
 - [GitHub Actions run 51073456303](https://github.com/khushifridayagent/Friday/actions/runs/51073456303), job `157699795596`, completed successfully.
 - The exact job log confirms 93 tests, all passed, and the Manager asset build succeeded.
 - This remains source/CI evidence only. No Cloudflare Worker deployment, D1 migration, scheduled callback receipt, or unattended recovery was verified.
-- Owner configuration blocker remains `FRIDAY_OWNER_TOKEN` in the private Cloudflare Worker environment. Do not request or expose it in chat; do not activate hosted operations until the owner configures it and the D1 binding/migrations are verified.
+- Owner configuration blocker remains `MANAGER_GITHUB_TOKEN` in the private Cloudflare Worker environment. Do not request or expose it in chat; do not activate hosted operations until the owner configures it and the D1 binding/migrations are verified.
