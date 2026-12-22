@@ -29,7 +29,7 @@ export function createRuntime({fetchImpl=fetch,now=Date.now,stateFactory=createM
      const held=await st.record(claim,{status:'unknown',reason:'outside_owner_policy'},now());
      return {outcome:held.stale?'paused_or_lease_expired':'unknown',record:held};
    }
-   const wrapped={fetchImpl:boundedFetch(env),now};
+   const wrapped={fetchImpl:boundedFetch(env),now,token:env.MANAGER_GITHUB_TOKEN};
    let obs=await observeGitHub(claim,wrapped);
    if(obs.status==='pass'){
      if(!await st.isCurrentClaim(claim,now()))return {outcome:'paused_or_lease_expired'};
