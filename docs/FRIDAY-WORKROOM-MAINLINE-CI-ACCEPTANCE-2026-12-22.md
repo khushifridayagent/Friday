@@ -19,11 +19,21 @@ This isolated change adds a hosted quality gate for the current default-branch W
 - Use read-only repository permissions and checkout without persisted credentials.
 - No production secrets are supplied to CI.
 
+## Hosted validation evidence
+- PR workflow run: https://github.com/khushifridayagent/Friday/actions/runs/50942048159
+- Job: 157260308319 (verify)
+- Status/conclusion: completed / success.
+- GitHub fetched the PR merge ref commit da2f20784eb11cad37bd4ac8973819d09d2763fb, which merges head 78dbcd66b808c316ffdf00d7e0b7aba32a16fe58 into base e118eb14c4c4d822855f4a775241121f3264d5d2.
+- Node: v22.13.0; npm: 10.9.2.
+- Test command: npm test; 115 passed, 0 failed, 0 skipped.
+- Build command: npm run build; completed successfully.
+- Job steps for checkout, Node setup, tests, build and cleanup all completed successfully.
+
 ## Acceptance
-- [ ] Hosted push workflow passes on exact branch head.
-- [ ] Hosted PR workflow passes on exact PR head.
-- [ ] Test output and build output are inspected.
-- [ ] No Workroom runtime or Manager deployment changed.
+- [x] Hosted PR workflow passes with the exact PR head included in the merge ref.
+- [x] Test output and build output inspected.
+- [ ] Hosted push workflow passes on exact branch head (not required to infer from PR run; still unverified).
+- [x] No Workroom runtime or Manager deployment changed.
 - [ ] Owner review before any merge.
 
 ## Explicitly out of scope
