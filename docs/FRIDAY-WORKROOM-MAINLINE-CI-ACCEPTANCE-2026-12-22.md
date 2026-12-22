@@ -21,18 +21,18 @@ This isolated change adds a hosted quality gate for the current default-branch W
 
 ## Hosted validation evidence
 - PR workflow run: https://github.com/khushifridayagent/Friday/actions/runs/50942048159
-- Job: 157260308319 (verify)
-- Status/conclusion: completed / success.
-- GitHub fetched the PR merge ref commit da2f20784eb11cad37bd4ac8973819d09d2763fb, which merges head 78dbcd66b808c316ffdf00d7e0b7aba32a16fe58 into base e118eb14c4c4d822855f4a775241121f3264d5d2.
+- PR job: 157260308319 (verify); completed / success.
+- PR merge ref: da2f20784eb11cad37bd4ac8973819d09d2763fb, combining PR head 78dbcd66b808c316ffdf00d7e0b7aba32a16fe58 with base e118eb14c4c4d822855f4a775241121f3264d5d2.
 - Node: v22.13.0; npm: 10.9.2.
-- Test command: npm test; 115 passed, 0 failed, 0 skipped.
-- Build command: npm run build; completed successfully.
-- Job steps for checkout, Node setup, tests, build and cleanup all completed successfully.
+- PR test command: npm test; 115 passed, 0 failed, 0 skipped.
+- PR build command: npm run build; completed successfully.
+- Exact current branch-head push run: https://github.com/khushifridayagent/Friday/actions/runs/50951338344
+- Exact push head: 77614779c0bc1a1d426a74e6a0bb6930a91f89f3; job 157291212583 (verify), completed / success. Checkout, Node setup, tests, build, and cleanup steps all completed successfully.
 
 ## Acceptance
-- [x] Hosted PR workflow passes with the exact PR head included in the merge ref.
-- [x] Test output and build output inspected.
-- [ ] Hosted push workflow passes on exact branch head (not required to infer from PR run; still unverified).
+- [x] Hosted PR workflow passes with the tested Workroom source head included in the merge ref.
+- [x] Hosted push workflow passes on the exact current branch head.
+- [x] Hosted test and build steps complete successfully; detailed PR test output recorded above.
 - [x] No Workroom runtime or Manager deployment changed.
 - [ ] Owner review before any merge.
 
