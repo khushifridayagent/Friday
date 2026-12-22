@@ -26,3 +26,38 @@ test('green detail disagreement is held rather than accepted',async()=>{const e=
 test('failure diagnosis reads only bounded job metadata and discards names and logs',async()=>{const e=await probe(response([run({conclusion:'failure'})]));const result=await diagnoseFailure(p,e,{fetchImpl:async(u,i)=>{assert.match(u,/attempts\/1\/jobs\?per_page=5$/);assert.equal(i.method,'GET');return Response.json({total_count:12,jobs:[{run_id:140,head_sha:e.headSha,status:'completed',conclusion:'failure',name:'arbitrary provider text'}]});}});assert.deepEqual(result,{code:'sampled_job_metadata',failedJobs:1,totalJobs:12,sampledJobs:1});});
 test('job with different run or SHA never appears as evidence',async()=>{const e=await probe(response([run({conclusion:'failure'})]));const x=await diagnoseFailure(p,e,{fetchImpl:async()=>Response.json({total_count:1,jobs:[{run_id:141,head_sha:e.headSha,status:'completed',conclusion:'failure'}]})});assert.equal(x.code,'job_scope_mismatch');});
 test('explicit fork pull-request runs cannot displace the pinned repository run',async()=>{const foreign=run({id:999,event:'pull_request',head_repository:{full_name:'another/fork'}});assert.equal((await probe(response([foreign,run()]))).runId,'140');assert.equal((await probe(response([foreign]))).reason,'no_same_repository_run_in_sample');});
+
+
+const privateToken='github_pat_'+'x'.repeat(40);
+test('private repository reads send the optional fine-grained token only to the fixed GitHub API',async()=>{
+ const x=await observeGitHub(p,{now,token:privateToken,fetchImpl:async(u,i)=>{
+  assert.equal(new URL(u).origin,'https://api.github.com');
+  assert.equal(i.headers.authorization,'Bearer '+privateToken);
+  assert.equal(i.redirect,'error');
+  return response([run()]);
+ }});
+ assert.equal(x.status,'pass');
+ assert.equal(JSON.stringify(x).includes(privateToken),false);
+});
+test('invalid configured private token fails closed without a provider request',async()=>{
+ let calls=0;
+ const x=await observeGitHub(p,{now,token:'short',fetchImpl:async()=>{calls++;return response([run()]);}});
+ assert.equal(calls,0);
+ assert.equal(x.status,'unknown');
+ assert.equal(x.reason,'github_auth_invalid');
+});
+test('private token is also used for exact attempt corroboration and bounded job diagnosis',async()=>{
+ const e=await probe(response([run()]));
+ assert.equal(await corroborateSuccess(p,e,{token:privateToken,fetchImpl:async(u,i)=>{
+  assert.equal(i.headers.authorization,'Bearer '+privateToken);
+  assert.match(u,/runs\/140\/attempts\/1$/);
+  return Response.json(run());
+ }}),true);
+ const failed=await probe(response([run({conclusion:'failure'})]));
+ const result=await diagnoseFailure(p,failed,{token:privateToken,fetchImpl:async(u,i)=>{
+  assert.equal(i.headers.authorization,'Bearer '+privateToken);
+  assert.match(u,/attempts\/1\/jobs\?per_page=5$/);
+  return Response.json({total_count:1,jobs:[{run_id:140,head_sha:failed.headSha,status:'completed',conclusion:'failure'}]});
+ }});
+ assert.equal(result.code,'job_metadata');
+});
