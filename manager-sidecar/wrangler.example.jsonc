@@ -1,0 +1,10 @@
+{
+ "name":"friday-manager-staging",
+ "main":"manager/worker.mjs",
+ "compatibility_date":"2026-12-12",
+ "workers_dev":true,
+ "preview_urls":false,
+ "observability":{"enabled":false},
+ "triggers":{"crons":["*/15 * * * *"]},
+ "d1_databases":[{"binding":"MANAGER_DB","database_name":"friday-manager-staging","database_id":"REPLACE_WITH_YOUR_D1_ID"}]
+}
