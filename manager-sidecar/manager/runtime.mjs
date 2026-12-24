@@ -6,8 +6,11 @@ const iso=n=>Number.isFinite(n)?new Date(n).toISOString():null;
 const nullish=(x)=>x===null||x===undefined;
 const nameFold=x=>String(x??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function scopeAllowed(env,repo){
- const protectedNames=String(env.MANAGER_EXCLUDED_NAMES??'').split(',').map(nameFold).filter(Boolean);
- if(protectedNames.length>16||protectedNames.some(x=>x.length<3||x.length>80))return false;
+ // Hard policy exclusions are independent of owner configuration. In particular,
+ // VETERAN/trading and ReelBrain must never become monitor targets.
+ const protectedNames=['veteran','trading','reelbrain',
+  ...String(env.MANAGER_EXCLUDED_NAMES??'').split(',').map(nameFold).filter(Boolean)];
+ if(protectedNames.length>19||protectedNames.some(x=>x.length<3||x.length>80))return false;
  const target=nameFold(repo);
  return !protectedNames.some(name=>target.includes(name));
 }
