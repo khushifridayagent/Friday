@@ -1,7 +1,7 @@
 name: Friday Manager sidecar source verification
 on:
   push:
-    branches: [lab/deployment-lineage-reconciliation-20261221]
+    branches: [lab/deployment-lineage-reconciliation-20261221, lab/manager-hard-exclusions-clean-20261225]
     paths:
       - 'manager-sidecar/**'
       - '.github/workflows/manager-sidecar-ci.yml'
