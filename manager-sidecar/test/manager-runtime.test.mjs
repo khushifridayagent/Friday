@@ -88,3 +88,15 @@ test('configured private GitHub token reaches only the fixed read-only API reque
  assert.ok(f.calls.every(({u,i})=>new URL(u).origin==='https://api.github.com'&&i.method==='GET'&&i.headers.authorization==='Bearer '+token));
  assert.equal(JSON.stringify(await f.list()).includes(token),false);
 });
+
+test('protected project exclusion normalizes case and separators before any provider request',async()=>{
+ const f=kit();await f.auth();f.env.MANAGER_EXCLUDED_NAMES='';
+ const variants=[
+  'KHUSHIFRIDAY/VETERAN_archive',
+  'other-org/project.TrAdInG-agent',
+  'other-org/reel-brain-knowledge',
+  'other-org/REEL_BRAIN_mirror',
+ ];
+ for(const repo of variants)assert.equal((await f.add({...p,repo})).status,400,repo);
+ assert.equal(f.calls.length,0);
+});
