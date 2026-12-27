@@ -17,3 +17,21 @@
 - Timeline retains 96 distinct observed states per target. Native tick receipts retain 14 days; bounded diagnostic metadata retains 60 days. The opening incident retains its opening run link; diagnostic counts, when present, are for the latest failed run and attempt in that incident, not necessarily the opening run. Earlier attempt diagnostics are not substituted.
 - State and failure closure are deterministic. Work continues when permitted; a revoked scope fences stale results. Manual triggers cause no messaging or writes to GitHub.
 - Continuous capability upgrades still need a separate discovery, test, shadow/canary, independently verified rollout and rollback pipeline. The earlier offline lab is not wired to production changes in this increment.
+
+## Observed verification — 2026-12-26
+
+- Exact branch: `lab/manager-hard-exclusions-clean-20261225`.
+- Exact tested commit: `67bd5e32a5d28171d992efc64cf3004bfe2ced9f`.
+- [GitHub Actions run 51691789854](https://github.com/khushifridayagent/Friday/actions/runs/51691789854), event `push`, completed successfully.
+- Exact job `159791727208`: manager logic and SQLite runtime tests passed; manager assets build passed.
+- Source readback confirms the native callback checks the expected cron, a bounded time window and one-use scheduled receipt before processing at most two due targets.
+- Regression coverage explicitly rejects `VETERAN`, `veteran-trading`, `trading-agent`, `ReelBrain`, and case/separator variants before any GitHub request. This is an offline/source test result, not a read of or action on those protected projects.
+- The workflow run is a `push` test receipt, not a Cloudflare scheduled receipt.
+
+## Still unverified
+
+- `wrangler.example.jsonc` contains a `*/15 * * * *` trigger and a placeholder D1 database ID. This example file is not proof that the staging Worker has the same deployed configuration.
+- No recent GitHub Actions `schedule` event was found for Friday's repository. The external Cloudflare Worker schedule and its persisted D1 tick receipt were not independently read in this check.
+- No real private GitHub target was enrolled; owner configuration of the least-privilege `MANAGER_GITHUB_TOKEN` remains a separate gate.
+- No 15-minute unattended recurrence, D1 durability across deployment, multi-day soak, or recovery after a real provider failure is claimed.
+- Keep the original Friday Workroom and all protected projects untouched. Do not add VETERAN/trading or ReelBrain to the manager watchlist, even for a test.
