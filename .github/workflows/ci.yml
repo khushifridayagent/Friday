@@ -1,0 +1,31 @@
+name: Friday verification
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: friday-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Node unit and API integration tests
+        run: npm test
+      - name: Build the worker assets
+        run: npm run build
+      - name: Verify disconnected outcome/release lab
+        run: |
+          cd labs/outcome-release
+          python -B verify_release.py
