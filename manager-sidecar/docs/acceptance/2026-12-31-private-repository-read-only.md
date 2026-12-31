@@ -17,6 +17,8 @@ Base: `078e973f6810e8daef9b514177e824b4c225dba9`
 - `manager-sidecar/manager/github.mjs`
 - `manager-sidecar/manager/runtime.mjs`
 - `manager-sidecar/test/github.test.mjs`
+- `manager-sidecar/test/manager-runtime.test.mjs`
+- `.github/workflows/friday-manager-ci.yml`
 - `manager-sidecar/README.md`
 
 ## Acceptance checklist
