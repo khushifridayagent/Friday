@@ -1,0 +1,38 @@
+name: Friday Manager isolated CI
+
+on:
+  push:
+    branches:
+      - lab/private-github-readonly-20261231
+    paths:
+      - "manager-sidecar/**"
+      - ".github/workflows/friday-manager-ci.yml"
+  pull_request:
+    paths:
+      - "manager-sidecar/**"
+      - ".github/workflows/friday-manager-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: friday-manager-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+      - name: Set up supported Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+      - name: Run offline regression suite
+        working-directory: manager-sidecar
+        run: npm test
+      - name: Build isolated Worker assets
+        working-directory: manager-sidecar
+        run: npm run build
