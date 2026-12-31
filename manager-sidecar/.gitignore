@@ -1,0 +1,12 @@
+dist/
+node_modules/
+.wrangler/
+.env*
+.dev.vars*
+*.sqlite*
+*.db
+*.pem
+*.key
+*.zip
+owner/
+exports/
