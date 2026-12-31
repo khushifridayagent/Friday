@@ -27,7 +27,7 @@ Base: `078e973f6810e8daef9b514177e824b4c225dba9`
 - [x] Authorization added only to fixed GitHub API requests.
 - [x] Same auth context passed to exact attempt corroboration and bounded job metadata.
 - [x] Regression tests added for authorized listing, invalid token, corroboration and diagnosis.
-- [ ] Exact-branch CI completes successfully.
+- [x] Exact-branch CI run #52891909109 passed: 93/93 offline tests and Worker asset build; https://github.com/khushifridayagent/Friday/actions/runs/52891909109.
 - [ ] Owner provisions a narrowly scoped read-only token; no token was created or requested in this change.
 - [ ] One owner-authorized private repository is observed without any write action.
 - [ ] Hosted deployment and scheduled receipt are independently verified.
