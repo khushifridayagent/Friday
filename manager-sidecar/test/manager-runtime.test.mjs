@@ -77,3 +77,6 @@ test('rerun does not attach an earlier attempt’s job counts to the latest fail
  let issue=(await f.list())[0].openIssue;assert.equal(issue.latestFailureAttempt,2);assert.equal(issue.diagnostic,null);
  jobsOK=true;f.time+=15*M;await f.tick();issue=(await f.list())[0].openIssue;assert.equal(issue.latestFailureAttempt,2);assert.equal(issue.diagnostic.failedJobs,1);
 });
+
+
+test('owner GitHub token reaches only fixed read-only API calls for private watch',async()=>{const f=kit(),token='github_pat_'+'a'.repeat(40);f.env.MANAGER_GITHUB_TOKEN=token;f.rt=f.runtime();await f.auth();await f.add();await f.tick();assert.equal(f.calls.length,2);assert.ok(f.calls.every(x=>new URL(x.u).origin==='https://api.github.com'));assert.ok(f.calls.every(x=>x.i.headers.authorization==='Bearer '+token));assert.ok(f.calls.every(x=>x.i.method==='GET'));});
